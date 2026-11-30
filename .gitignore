@@ -16,6 +16,7 @@ __pycache__/
 *.csv
 *.png
 *.h5ad
+/scRNA-seq-scripts/h.all.*.Hs.symbols.gmt
 
 # Operating system metadata
 .DS_Store

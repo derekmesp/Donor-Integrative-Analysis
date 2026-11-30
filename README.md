@@ -37,6 +37,8 @@ jupyter lab CZI_analysis.ipynb
 
 After changing dependencies, restart the notebook kernel so it uses the updated environment.
 
+The optional donor-level pathway analysis uses a human Hallmark gene-symbol GMT file. Download it from [MSigDB](https://www.gsea-msigdb.org/gsea/msigdb/human/collections.jsp) and place it in `scRNA-seq-scripts/`; the file is excluded from Git.
+
 The analysis requires donor-level replication for demographic comparisons. Cohort metadata curation has confirmed that records labeled `unknown` in the current CZI input are White; the notebook applies that correction and reports donor counts before testing. Cell-composition analyses use scCODA within tissue, and groups without sufficient donor replication are excluded from contrasts.
 
 ## Data handling
