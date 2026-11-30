@@ -32,7 +32,31 @@ CMV_STRATA = (
 
 
 def prepare_cmv_data(adata, sample_metadata, proportions_long):
-    """Attach consistent donor-tissue CMV labels to metadata and proportions."""
+    """
+    Prepare CMV data for scCODA refitting and plotting.
+
+    Parameters
+    ----------
+    adata : anndata.AnnData
+        Annotated data matrix containing cell-level metadata, including CMV status.
+    sample_metadata : pd.DataFrame
+        DataFrame containing sample-level metadata, indexed by donor_id and tissue.
+    proportions_long : pd.DataFrame
+        Long-format DataFrame containing cell type proportions for each donor and tissue.
+
+    Returns
+    -------
+    sample_metadata_cmv : pd.DataFrame
+        Sample metadata with CMV status included, indexed by donor_id and tissue.
+    proportions_long_cmv : pd.DataFrame
+        Long-format DataFrame of cell type proportions with CMV status included.
+
+    Raises
+    ------
+    ValueError
+        If a donor-tissue sample has inconsistent CMV labels.
+
+    """
     cmv_cells = adata.obs[["donor_id", "tissue", "cmv"]].dropna(
         subset=["donor_id", "tissue", "cmv"]
     ).copy()
@@ -99,10 +123,35 @@ def fit_cmv_adjusted_models(
     min_donors_per_group=3,
     alpha=0.05,
 ):
-    """Refit tissue-specific scCODA models with ethnicity, CMV, and sex.
+    """
+    Fit CMV-adjusted scCODA models for each tissue and summarize the results.
 
-    Returns model results, a compact effect comparison for the original
-    credible findings, and per-tissue fit/skip statuses.
+    Parameters
+    ----------
+    sample_metadata_cmv : pd.DataFrame
+        Sample metadata with CMV status included, indexed by donor_id and tissue.
+    cell_type_counts : pd.DataFrame
+        DataFrame containing cell type counts for each donor and tissue, indexed by donor_id and tissue
+    original_results_by_tissue : dict
+        Dictionary of original scCODA results by tissue.
+    credible_findings : pd.DataFrame
+        DataFrame containing the original scCODA credible findings.
+    min_donors_per_group : int, optional
+        Minimum number of donors required in each ethnicity group to fit the CMV-adjusted model.
+    alpha : float, optional
+        Significance level for determining credible effects (default is 0.05).
+
+    Returns
+    -------
+    adjusted_results : dict
+        Dictionary of CMV-adjusted scCODA results by tissue.
+    summary : pd.DataFrame
+        DataFrame summarizing the original and CMV-adjusted findings, including log2 fold changes
+        and credibility status for each tissue and cell type.
+    status_rows : pd.DataFrame
+        DataFrame containing the status of each tissue during the CMV-adjusted model fitting process,
+        including any reasons for skipping tissues or model fitting failures.
+
     """
     adjusted_results = {}
     status_rows = []
@@ -170,7 +219,8 @@ def fit_cmv_adjusted_models(
             tissue_meta["self_reported_ethnicity"].astype("string"),
             categories=eligible_groups,
         )
-        sex_levels = tissue_meta["sex"].astype("string").dropna().unique().tolist()
+        sex_levels = tissue_meta["sex"].astype(
+            "string").dropna().unique().tolist()
         tissue_meta["sex"] = pd.Categorical(
             tissue_meta["sex"].astype("string"), categories=sex_levels
         )
@@ -273,7 +323,28 @@ def fit_cmv_adjusted_models(
 def plot_cmv_stratified_proportions(
     proportions_long_cmv, findings, ncols=3, figsize_per_panel=(4.5, 3.7)
 ):
-    """Plot donor proportions by ethnicity and CMV for selected findings."""
+    """
+    Plot donor proportions by ethnicity and CMV for selected findings.
+
+    Parameters
+    ----------
+    proportions_long_cmv : pd.DataFrame
+        Long-format DataFrame of cell type proportions with CMV status included.
+    findings : pd.DataFrame
+        DataFrame containing the findings to plot, including tissue and cell type.
+    ncols : int, optional
+        Number of columns in the subplot grid (default is 3).
+    figsize_per_panel : tuple, optional
+        Size of each subplot panel in inches (default is (4.5, 3.7)).
+
+    Returns
+    -------
+    fig : matplotlib.figure.Figure
+        The figure object containing the subplots.
+    axes : np.ndarray
+        Array of axes objects corresponding to the subplots.
+
+    """
     findings = findings.drop_duplicates(["tissue", "cell_type"]).copy()
     if findings.empty:
         print("No original scCODA findings are available to plot.")
@@ -350,10 +421,21 @@ def plot_cmv_stratified_proportions(
         ax.set_title(f"{row.tissue}\n{row.cell_type}", fontsize=10)
         ax.set_ylabel("Donor proportion")
         observed_max = max(
-            (float(np.max(values)) for values in values_by_group if len(values)),
+            (float(np.max(values))
+             for values in values_by_group if len(values)),
             default=0.05,
         )
-        ax.set_ylim(0, max(0.05, observed_max) * 1.12)
+        scale = max(0.05, observed_max)
+        bar_y = observed_max + 0.10 * scale
+        bar_height = 0.035 * scale
+        ax.plot(
+            [1.5, 1.5, 3.5, 3.5],
+            [bar_y - bar_height, bar_y, bar_y, bar_y - bar_height],
+            color="#c23b4a",
+            linewidth=2,
+            clip_on=False,
+        )
+        ax.set_ylim(0, observed_max + 0.22 * scale)
         ax.grid(axis="y", alpha=0.2)
 
     for ax in axes.flat[len(findings):]:
@@ -366,16 +448,39 @@ def plot_cmv_stratified_proportions(
         Line2D([0], [0], marker="o", linestyle="", markerfacecolor=color,
                markeredgecolor="none", markersize=7, label=ethnicity)
         for ethnicity, color in ETHNICITY_PALETTE.items()
+    ] + [
+        Line2D([0], [0], color="#c23b4a", linewidth=2,
+               label="scCODA credible ethnicity effect (5% FDR)")
     ]
-    fig.legend(handles=handles, loc="upper center", ncol=4,
-               frameon=False, bbox_to_anchor=(0.5, 1.02))
-    fig.suptitle("CMV-stratified donor proportions in scCODA findings", y=1.08)
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.legend(handles=handles, loc="upper center", ncol=5,
+               frameon=False, bbox_to_anchor=(0.5, 1.06))
+    fig.suptitle("CMV-stratified donor proportions in scCODA findings", y=1.15)
+    fig.tight_layout(rect=[0, 0, 1, 0.91])
     return fig, axes
 
 
 def plot_cmv_sensitivity(summary, proportions_long_cmv, ncols=3):
-    """Compare original and CMV-adjusted scCODA findings with donor plots."""
+    """
+    Plot CMV sensitivity analysis results for scCODA findings.
+
+    Parameters
+    ----------
+    summary : pd.DataFrame
+        DataFrame summarizing the original and CMV-adjusted findings, including log2 fold changes
+        and credibility status for each tissue and cell type.
+    proportions_long_cmv : pd.DataFrame
+        Long-format DataFrame of cell type proportions with CMV status included.
+    ncols : int, optional
+        Number of columns in the subplot grid (default is 3).
+
+    Returns
+    -------
+    fig : matplotlib.figure.Figure
+        The figure object containing the subplots.
+    axes : np.ndarray
+        Array of axes objects corresponding to the subplots.
+
+    """
     if summary.empty:
         print("No scCODA findings are available for the CMV comparison plot.")
         return None
@@ -443,7 +548,8 @@ def plot_cmv_sensitivity(summary, proportions_long_cmv, ncols=3):
         ax.grid(axis="y", alpha=0.2)
 
         observed_max = max(
-            (float(np.max(values)) for values in values_by_group if len(values)),
+            (float(np.max(values))
+             for values in values_by_group if len(values)),
             default=0.05,
         )
         scale = max(observed_max, 0.05)

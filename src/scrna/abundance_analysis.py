@@ -28,11 +28,38 @@ def analyze_donor_cell_type_abundance(
     min_donors_per_group=3,
     alpha=0.05,
 ):
-    """Build donor-tissue proportions and fit ethnicity-adjusted scCODA models.
+    """
+    Analyze donor-level cell-type abundance differences by ethnicity using scCODA.
 
-    The ethnicity contrast is Hispanic/Latin versus White, adjusted for sex
-    when both sex categories occur in a tissue. The returned dictionary
-    contains sample-level data, summaries, models, and per-tissue statuses.
+    Parameters
+    ----------
+    adata : anndata.AnnData
+        Annotated data matrix with cell metadata in `adata.obs`.
+    min_cells_per_sample : int, optional
+        Minimum number of cells required for a donor-tissue sample to be included.
+    min_donors_per_group : int, optional
+        Minimum number of donors required in each comparison group for a tissue to be analyzed.
+    alpha : float, optional
+        Significance level for determining credible effects in scCODA.
+
+    Returns
+    -------
+    dict
+        A dictionary containing the following keys:
+        - "cell_type_counts": DataFrame of cell-type counts per donor-tissue sample.
+        - "sample_metadata": DataFrame of donor-tissue sample metadata.
+        - "proportions_long": DataFrame of cell-type proportions in long format.
+        - "summary": DataFrame summarizing median and mean proportions by tissue, ethnicity, and
+            cell type.
+        - "results_by_tissue": Dictionary of scCODA results by tissue.
+        - "credible_findings": DataFrame of credible ethnicity effects identified by scCODA.
+        - "status": DataFrame summarizing the analysis status for each tissue.
+
+    Raises
+    ------
+    ValueError
+        If a donor-tissue sample has inconsistent demographic labels (ethnicity or sex).
+
     """
     cell_metadata = adata.obs[
         ["donor_id", "tissue", "self_reported_ethnicity", "sex",
@@ -47,7 +74,8 @@ def analyze_donor_cell_type_abundance(
         .any(axis=1)
     )
     if metadata_conflicts.any():
-        raise ValueError("A donor-tissue sample has inconsistent demographic labels.")
+        raise ValueError(
+            "A donor-tissue sample has inconsistent demographic labels.")
 
     cell_type_counts = pd.crosstab(
         index=[cell_metadata["donor_id"], cell_metadata["tissue"]],
@@ -61,7 +89,8 @@ def analyze_donor_cell_type_abundance(
         .drop_duplicates(["donor_id", "tissue"])
         .set_index(["donor_id", "tissue"])
     )
-    cell_type_counts = cell_type_counts.reindex(sample_metadata.index).fillna(0).astype(int)
+    cell_type_counts = cell_type_counts.reindex(
+        sample_metadata.index).fillna(0).astype(int)
     sample_metadata["n_cells"] = cell_type_counts.sum(axis=1)
     keep_samples = sample_metadata["n_cells"] >= min_cells_per_sample
     cell_type_counts = cell_type_counts.loc[keep_samples]
@@ -126,7 +155,8 @@ def analyze_donor_cell_type_abundance(
             tissue_meta["self_reported_ethnicity"].astype("string"),
             categories=groups,
         )
-        sex_levels = tissue_meta["sex"].astype("string").dropna().unique().tolist()
+        sex_levels = tissue_meta["sex"].astype(
+            "string").dropna().unique().tolist()
         tissue_meta["sex"] = pd.Categorical(
             tissue_meta["sex"].astype("string"), categories=sex_levels
         )
@@ -198,8 +228,39 @@ def analyze_donor_cell_type_abundance(
 
 
 def plot_credible_abundance_findings(proportions_long, findings, ncols=3):
-    """Plot donor proportions for ethnicity effects credible under scCODA."""
-    findings = findings.sort_values(["tissue", "cell_type"]).reset_index(drop=True)
+    """
+    Plot donor proportions for ethnicity effects credible under scCODA.
+
+    Parameters
+    ----------
+    proportions_long : pd.DataFrame
+        Long-format DataFrame of cell-type proportions with columns:
+        - "donor_id"
+        - "tissue"
+        - "cell_type"
+        - "self_reported_ethnicity"
+        - "proportion"
+    findings : pd.DataFrame
+        DataFrame of credible ethnicity effects identified by scCODA with columns:
+        - "tissue"
+        - "cell_type"
+    ncols : int, optional
+        Number of columns in the plot grid.
+
+    Returns
+    -------
+    tuple or None
+        A tuple (fig, axes) of the matplotlib figure and axes if findings are available,
+        otherwise None.
+
+    Raises
+    ------
+    ValueError
+        If the required columns are not present in `proportions_long` or `findings`.
+
+    """
+    findings = findings.sort_values(
+        ["tissue", "cell_type"]).reset_index(drop=True)
     if findings.empty:
         print("No scCODA-credible findings are available to plot.")
         return None
@@ -282,13 +343,39 @@ def plot_credible_abundance_findings(proportions_long, findings, ncols=3):
     )
     fig.legend(handles=[legend], loc="upper center", frameon=False,
                bbox_to_anchor=(0.5, 1.02))
-    fig.suptitle("Cell-type proportions by ethnicity in scCODA findings", y=1.08)
+    fig.suptitle(
+        "Cell-type proportions by ethnicity in scCODA findings", y=1.08)
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     return fig, axes
 
 
 def plot_credible_effect_sizes(results_by_tissue, findings):
-    """Plot scCODA ethnicity log2-fold changes and return the plotted table."""
+    """
+    Plot scCODA estimated log2 fold changes for credible ethnicity effects.
+
+    Parameters
+    ----------
+    results_by_tissue : dict
+        Dictionary of scCODA results by tissue.
+    findings : pd.DataFrame
+        DataFrame of credible ethnicity effects identified by scCODA with columns:
+        - "tissue"
+        - "cell_type"
+
+    Returns
+    -------
+    pd.DataFrame
+        DataFrame of effect sizes with columns:
+        - "tissue"
+        - "cell_type"
+        - "covariate"
+        - "log2-fold change"
+
+    Raises
+    ------
+    ValueError
+        If the required columns are not present in `findings` or if `results_by_tissue` is empty.
+    """
     if findings.empty:
         print("No credible ethnicity findings are available to plot.")
         return pd.DataFrame()
@@ -337,7 +424,8 @@ def plot_credible_effect_sizes(results_by_tissue, findings):
     ax.scatter(effect_table["log2-fold change"], y, color=SC_CODA_COLOR, s=60)
     ax.axvline(0, color="black", linestyle="--", linewidth=1)
     ax.set_yticks(list(y), labels)
-    ax.set_xlabel("scCODA estimated log2 fold change (Hispanic/Latin vs White)")
+    ax.set_xlabel(
+        "scCODA estimated log2 fold change (Hispanic/Latin vs White)")
     ax.set_title("Credible cell-type abundance differences by tissue")
     ax.grid(axis="x", alpha=0.25)
     fig.tight_layout()

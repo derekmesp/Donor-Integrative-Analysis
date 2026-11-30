@@ -64,18 +64,17 @@ def _add_antibody_covariates(data):
 
 def _format_model_term(term):
     """
-    Convert a model term to a more readable format.
+    Format a model term for display, replacing coded variable names with human-readable labels.
 
     Parameters:
     -----------
     term : str
-        The model term to be formatted.
+        The model term to format.
 
     Returns:
     --------
     str
-        A more readable version of the model term, if applicable. If the term does not match
-        any known patterns, it is returned unchanged.
+        A human-readable label for the model term.
     """
     for column, label in [("CMV_Status", "CMV status"),
                           ("EBV_IgG_Status", "EBV IgG status")]:
@@ -87,20 +86,19 @@ def _format_model_term(term):
 
 def _palette_for_categories(categories, base_palette):
     """
-    Create a color palette for a set of categories, using a base palette and adding extra colors for any missing categories.
+    Create a color palette for a list of categories.
 
     Parameters:
     -----------
     categories : list
-        A list of category names for which to create a color palette.
+        A list of category names.
     base_palette : dict
-        A dictionary mapping category names to colors. This serves as the base palette.
+        A dictionary mapping category names to colors.
 
     Returns:
     --------
     dict
-        A dictionary mapping each category in `categories` to a color. Categories not in the base
-        palette will be assigned colors from a seaborn color palette.
+        A dictionary mapping category names to colors.
     """
     extra_categories = sorted(set(categories).difference(base_palette))
     extra_colors = sns.color_palette("husl", n_colors=len(extra_categories))
@@ -109,28 +107,28 @@ def _palette_for_categories(categories, base_palette):
     return {category: palette[category] for category in categories}
 
 
-def _prepare_ethnicity_boxplot_data(
-        df, population_name, tissue, sex=None, min_donors=3):
+def _prepare_ethnicity_boxplot_data(df, population_name, tissue, sex=None, min_donors=3):
     """
-    Prepare data for ethnicity boxplots by filtering and cleaning the DataFrame.
+    Prepare data for creating a boxplot of ethnicity groups.
 
     Parameters:
     -----------
     df : pandas.DataFrame
         The input DataFrame containing the data.
     population_name : str
-        The name of the column containing the population data.
+        The name of the population variable to include in the plot.
     tissue : str
         The name of the tissue to filter by.
     sex : str, optional
-        The sex to filter by, if applicable.
-    min_donors : int, default=3
-        The minimum number of donors required for each ethnicity group.
+        The sex to filter by. If None, all sexes are included.
+    min_donors : int, optional
+        The minimum number of donors required for an ethnicity group to be included.
 
     Returns:
     --------
     tuple
-        A tuple containing the filtered DataFrame, the list of categories, and the donor counts.
+        A tuple containing the prepared DataFrame, a list of ethnicity categories,
+        and a Series with the number of donors for each category.
     """
     required = ["Ethnicity", "Tissue", population_name, "Donor"]
     if sex is not None:
@@ -171,19 +169,21 @@ def _prepare_ethnicity_boxplot_data(
 
 def _ethnicity_iqr_outliers(data, population_name):
     """
-    Identify outliers in the population data based on the interquartile range (IQR) for each ethnicity group.
+    Identify outliers in the population variable based on the interquartile range (IQR)
+    within each ethnicity group.
 
     Parameters:
     -----------
     data : pandas.DataFrame
-        The DataFrame containing the data to be analyzed.
+        The DataFrame containing the data to analyze.
     population_name : str
-        The name of the column containing the population data.
+        The name of the population variable to check for outliers.
 
     Returns:
     --------
     pandas.Series
-        A boolean Series indicating whether each row in the DataFrame is an outlier (True) or not (False).
+        A boolean Series indicating whether each row in the DataFrame is an outlier
+        based on the IQR method within its respective ethnicity group.
     """
 
     grouped = data.groupby("Ethnicity")[population_name]
@@ -196,23 +196,23 @@ def _ethnicity_iqr_outliers(data, population_name):
 
 def _annotate_ethnicity_comparisons(ax, data, population_name, categories):
     """
-    Annotate pairwise comparisons between ethnicity groups on a boxplot.
+    Annotate pairwise comparisons of ethnicities on a boxplot using Mann-Whitney tests.
 
     Parameters:
     -----------
     ax : matplotlib.axes.Axes
-        The axes object on which to annotate.
+        The axes object of the boxplot to annotate.
     data : pandas.DataFrame
-        The DataFrame containing the data to be annotated.
+        The DataFrame containing the data for the boxplot.
     population_name : str
-        The name of the column containing the population data.
+        The name of the population variable being plotted.
     categories : list
         The list of ethnicity categories to compare.
 
     Returns:
     --------
     None
-        The function modifies the axes object in place and does not return a value.
+        The function modifies the provided axes object in place.
 
     """
     if len(categories) < 2:
@@ -238,23 +238,23 @@ def _annotate_ethnicity_comparisons(ax, data, population_name, categories):
 def _permutation_ethnicity_status_test(
         ethnicities, statuses, n_permutations, rng):
     """
-    Perform a permutation test for association between ethnicity and antibody status.
+    Perform a permutation test to assess the association between ethnicity and antibody status.
 
     Parameters:
     -----------
     ethnicities : array-like
-        An array of ethnicity labels for each donor.
+        The ethnicity of each donor.
     statuses : array-like
-        An array of antibody status labels for each donor.
+        The antibody status of each donor.
     n_permutations : int
-        The number of permutations to perform for the test.
+        The number of permutations to perform.
     rng : numpy.random.Generator
-        A random number generator for reproducibility.
+        The random number generator.
 
     Returns:
     --------
     float
-        The p-value from the permutation test, or NaN if the test is not applicable due to insufficient data.
+        The p-value of the permutation test.
     """
     group_levels = sorted(pd.Series(ethnicities).dropna().unique())
     group_codes = pd.Categorical(ethnicities, categories=group_levels).codes
@@ -975,10 +975,23 @@ def plot_adjusted_demographic_means(
 def plot_demographic_effect_heatmap(
         results, demographics=("Ethnicity", "Sex"),
         significant_only=False):
-    """Heatmap of adjusted categorical demographic coefficients by subset.
+    """
+    Plot a heatmap of adjusted coefficients for demographic effects by subset.
 
-    Cell text shows coefficient size and an asterisk for FDR-significant tests.
-    Set ``significant_only=True`` to mask non-significant coefficient cells.
+    Parameters:
+    -----------
+    results : pd.DataFrame
+        DataFrame containing mixed-model results, including coefficients and significance indicators.
+    demographics : tuple, optional
+        Tuple of demographic variables to include in the heatmap. Default is ("Ethnicity", "Sex").
+    significant_only : bool, optional
+        If True, only display coefficients that are FDR-significant. Default is False.
+
+    Returns:
+    --------
+    tuple
+        A tuple containing the figure and axes of the generated heatmap.
+
     """
     required = {
         "Subset", "Demographic_Variable", "Test_Type", "Coefficient",
@@ -1375,7 +1388,34 @@ def analyze_ethnicity_tissue_interaction(
         reference_ethnicity="White", min_donors_per_group=5,
         min_total_donors=20, alpha=0.05, reference_tissue=None):
     """
-    Analyze focal-versus-reference ethnicity subset differences by tissue.
+    Analyze ethnicity subset differences by tissue.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        The input DataFrame containing donor data, including ethnicity and tissue information.
+    population_name : str
+        The name of the population column to analyze (e.g., "CD4_Tcell_Frequency").
+    focal_ethnicity : str
+        The name of the focal ethnicity to compare against the reference ethnicity.
+    reference_ethnicity : str, optional
+        The name of the reference ethnicity to compare against the focal ethnicity. Default is "White".
+    min_donors_per_group : int, optional
+        Minimum number of donors required per ethnicity group for inclusion in the analysis. Default is 5
+    min_total_donors : int, optional
+        Minimum total number of donors required for inclusion in the analysis. Default is 20.
+    alpha : float, optional
+        Significance level for statistical tests. Default is 0.05.
+    reference_tissue : str, optional
+        The name of the reference tissue to use in the interaction analysis. If None, the tissue
+        with the most donors will be used as the reference.
+
+    Returns:
+    --------
+    pd.DataFrame
+        A DataFrame containing the results of the ethnicity-by-tissue interaction analysis, including
+        p-values and adjusted means for each ethnicity and tissue.
+
     """
     return _analyze_group_tissue_interaction(
         df, population_name, "Ethnicity", focal_ethnicity,
@@ -1389,7 +1429,33 @@ def analyze_sex_tissue_interaction(
         min_donors_per_group=5, min_total_donors=20, alpha=0.05,
         reference_tissue=None):
     """
-    Analyze female-versus-male subset differences by tissue.
+    Analyze sex subset differences by tissue.
+
+    Parameters:
+    -----------
+    df : pd.DataFrame
+        The input DataFrame containing donor data, including sex and tissue information.
+    population_name : str
+        The name of the population column to analyze (e.g., "CD4_Tcell_Frequency").
+    focal_sex : str, optional
+        The name of the focal sex to compare against the reference sex. Default is "FEMALE".
+    reference_sex : str, optional
+        The name of the reference sex to compare against the focal sex. Default is "MALE".
+    min_donors_per_group : int, optional
+        Minimum number of donors required per sex group for inclusion in the analysis. Default is 5
+    min_total_donors : int, optional
+        Minimum total number of donors required for inclusion in the analysis. Default is 20.
+    alpha : float, optional
+        Significance level for statistical tests. Default is 0.05.
+    reference_tissue : str, optional
+        The name of the reference tissue to use in the interaction analysis. If None, the tissue
+        with the most donors will be used as the reference.
+
+    Returns:
+    --------
+    pd.DataFrame
+        A DataFrame containing the results of the sex-by-tissue interaction analysis, including
+        p-values and adjusted means for each sex and tissue.
     """
     return _analyze_group_tissue_interaction(
         df, population_name, "Sex", focal_sex, reference_sex,

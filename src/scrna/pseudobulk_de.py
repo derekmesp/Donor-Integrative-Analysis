@@ -13,23 +13,35 @@ from scipy import sparse
 from statsmodels.stats.multitest import multipletests
 
 
-def analyze_pseudobulk_ethnicity_de(
-    adata,
-    cell_type,
-    min_donors_per_group=3,
-    min_cells_per_pseudobulk=20,
-    alpha=0.05,
-):
-    """Fit sex-adjusted pseudobulk DESeq2 models for each tissue.
+def analyze_pseudobulk_ethnicity_de(adata,
+                                    cell_type,
+                                    min_donors_per_group=3,
+                                    min_cells_per_pseudobulk=20,
+                                    alpha=0.05,
+                                    ):
+    """
+    Perform donor-level pseudobulk differential expression analysis by ethnicity for a specified cell type across tissues.
 
-    Counts are summed per donor, ethnicity, and sex. Donor pseudobulks below
-    ``min_cells_per_pseudobulk`` are excluded, and groups are rechecked against
-    the donor threshold after that filtering. Results include DESeq2's
-    within-contrast adjusted p-value (``padj``) and a BH adjustment across all
-    gene/tissue/ethnicity contrasts (``padj_across_tissues``).
+    Parameters
+    ----------
+    adata : AnnData
+        Annotated data matrix containing single-cell RNA-seq data.
+    cell_type : str
+        The cell type to analyze for differential expression.
+    min_donors_per_group : int, optional
+        Minimum number of donors required per ethnicity group to include in the analysis. Default is 3.
+    min_cells_per_pseudobulk : int, optional
+        Minimum number of cells required to create a pseudobulk sample. Default is 20.
+    alpha : float, optional
+        Significance level for adjusted p-values. Default is 0.05.
 
-    Returns a dictionary with all results, globally significant rows, and
-    per-tissue/contrast statuses.
+    Returns
+    -------
+    dict
+        A dictionary containing:
+        - "results": DataFrame of all differential expression results.
+        - "significant": DataFrame of significant results after multiple testing correction.
+        - "status": DataFrame summarizing the analysis status for each tissue. 
     """
     all_results = []
     status_rows = []
@@ -48,12 +60,14 @@ def analyze_pseudobulk_ethnicity_de(
             "donor_id", observed=True
         )["self_reported_ethnicity"].nunique()
         if donor_ethnicity_counts.gt(1).any():
-            raise ValueError(f"Inconsistent ethnicity labels among donors in {tissue}.")
+            raise ValueError(
+                f"Inconsistent ethnicity labels among donors in {tissue}.")
         donor_sex_counts = de_adata.obs.groupby("donor_id", observed=True)[
             "sex"
         ].nunique()
         if donor_sex_counts.gt(1).any():
-            raise ValueError(f"Inconsistent sex labels among donors in {tissue}.")
+            raise ValueError(
+                f"Inconsistent sex labels among donors in {tissue}.")
 
         donor_counts = (
             de_adata.obs[["donor_id", "self_reported_ethnicity"]]
@@ -120,7 +134,8 @@ def analyze_pseudobulk_ethnicity_de(
         ].copy()
         sample_ids = pseudobulk.obs["donor_id"].astype(str).to_numpy()
         if len(set(sample_ids)) != len(sample_ids):
-            raise ValueError(f"Expected one pseudobulk sample per donor in {tissue}.")
+            raise ValueError(
+                f"Expected one pseudobulk sample per donor in {tissue}.")
 
         counts_matrix = pseudobulk.layers["sum"]
         if sparse.issparse(counts_matrix):
@@ -182,7 +197,8 @@ def analyze_pseudobulk_ethnicity_de(
             result["cell_type"] = cell_type
             result["tissue"] = tissue
             result["n_focal_donors"] = int(donors_after_qc[focal_group])
-            result["n_reference_donors"] = int(donors_after_qc[reference_group])
+            result["n_reference_donors"] = int(
+                donors_after_qc[reference_group])
             all_results.append(result)
             tissue_test_count += 1
 
