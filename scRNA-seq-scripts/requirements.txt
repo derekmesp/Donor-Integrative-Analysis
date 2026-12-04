@@ -2,6 +2,7 @@ harmonypy
 jupyterlab
 mygene
 numpy
+openpyxl
 pandas
 pydeseq2
 scipy

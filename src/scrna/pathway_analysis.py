@@ -435,7 +435,7 @@ def analyze_donor_pathway_scores(
     counts_layer="counts",
     min_cells_per_sample=20,
     min_genes_per_pathway=10,
-    min_donors_per_group=5,
+    min_donors_per_group=3,
     alpha=0.05,
 ):
     """
@@ -455,10 +455,9 @@ def analyze_donor_pathway_scores(
     min_genes_per_pathway : int, optional
         Minimum number of genes required for a pathway to be included in the analysis. Default is 10.
     min_donors_per_group : int, optional
-        Minimum number of donors required in each ethnicity group for a tissue-cell-type sample to be analyzed. Default is 5.
+        Minimum number of donors required in each ethnicity group for a tissue-cell-type sample to be analyzed. Default is 3.
     alpha : float, optional
         Significance level for FDR correction. Default is 0.05.
-
     Returns
     -------
     dict
@@ -557,6 +556,9 @@ def analyze_donor_pathway_scores(
                 fit = sm.OLS(
                     model_data[pathway].astype(float), design
                 ).fit(cov_type="HC3")
+                ci_lower, ci_upper = fit.conf_int().loc[
+                    "Hispanic or Latin"
+                ].astype(float)
                 result_rows.append({
                     "tissue": tissue,
                     "cell_type": cell_type,
@@ -572,6 +574,8 @@ def analyze_donor_pathway_scores(
                     "standard_error": float(
                         fit.bse["Hispanic or Latin"]
                     ),
+                    "ci_lower": float(ci_lower),
+                    "ci_upper": float(ci_upper),
                     "p_value": float(fit.pvalues["Hispanic or Latin"]),
                     "status": "Fit sex-adjusted OLS with HC3 standard errors"
                     if model_data["sex"].nunique() > 1
@@ -591,9 +595,13 @@ def analyze_donor_pathway_scores(
 
     results = pd.DataFrame(result_rows)
     if not results.empty:
-        results["q_value"] = multipletests(
-            results["p_value"], method="fdr_bh", alpha=alpha
-        )[1]
+        results["q_value"] = np.nan
+        p_values = pd.to_numeric(results["p_value"], errors="coerce")
+        valid_p = p_values.between(0, 1) & np.isfinite(p_values)
+        if valid_p.any():
+            results.loc[valid_p, "q_value"] = multipletests(
+                p_values.loc[valid_p], method="fdr_bh", alpha=alpha
+            )[1]
         significant = results.loc[results["q_value"] < alpha].sort_values(
             ["q_value", "tissue", "cell_type", "pathway"]
         ).reset_index(drop=True)
@@ -903,7 +911,7 @@ def analyze_cmv_sensitivity_for_pathways(
     pathway_scores,
     adata_obs,
     baseline_results=None,
-    min_donors_per_group=5,
+    min_donors_per_group=3,
     alpha=0.05,
 ):
     """
@@ -918,7 +926,7 @@ def analyze_cmv_sensitivity_for_pathways(
     baseline_results : DataFrame, optional
         DataFrame of baseline ethnicity contrasts for comparison. Default is None.
     min_donors_per_group : int, optional
-        Minimum number of donors required in each ethnicity group for a tissue-cell-type sample to be analyzed. Default is 5.
+        Minimum number of donors required in each ethnicity group for a tissue-cell-type sample to be analyzed. Default is 3.
     alpha : float, optional
         Significance level for FDR correction. Default is 0.05.
 
